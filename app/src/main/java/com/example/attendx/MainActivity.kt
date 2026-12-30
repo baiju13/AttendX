@@ -19,7 +19,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.attendx.ui.theme.AttendXTheme
 
-
 data class Subject(
     val name: String,
     val attended: Int,
@@ -76,6 +75,8 @@ fun AttendXApp() {
         }
     }
     var showAddDialog by remember { mutableStateOf(false) }
+    var subjectToDelete by remember { mutableStateOf<Int?>(null) }
+    var subjectToEdit by remember { mutableStateOf<Int?>(null) }
 
     Scaffold(
         topBar = {
@@ -110,6 +111,15 @@ fun AttendXApp() {
                 )
                 Spacer(modifier = Modifier.height(8.dp))
             }
+            if (subjects.isEmpty()) {
+                item {
+                    Text(
+                        "No subjects yet. Tap + to add your first subject.",
+                        color = Color.Gray,
+                        fontSize = 15.sp
+                    )
+                }
+            }
             itemsIndexed(subjects) { index, subject ->
                 SubjectCard(
                     subject = subject,
@@ -125,14 +135,18 @@ fun AttendXApp() {
                             total = subject.total + 1
                         )
                         saveSubjects(context, subjects)
-                    }
+                    },
+                    onEdit = { subjectToEdit = index },
+                    onDelete = { subjectToDelete = index }
                 )
             }
         }
     }
 
     if (showAddDialog) {
-        AddSubjectDialog(
+        SubjectDialog(
+            title = "Add Subject",
+            initial = null,
             onDismiss = { showAddDialog = false },
             onSave = { subject ->
                 subjects.add(subject)
@@ -141,21 +155,65 @@ fun AttendXApp() {
             }
         )
     }
+
+    subjectToEdit?.let { index ->
+        SubjectDialog(
+            title = "Edit Subject",
+            initial = subjects[index],
+            onDismiss = { subjectToEdit = null },
+            onSave = { subject ->
+                subjects[index] = subject
+                saveSubjects(context, subjects)
+                subjectToEdit = null
+            }
+        )
+    }
+
+    subjectToDelete?.let { index ->
+        AlertDialog(
+            onDismissRequest = { subjectToDelete = null },
+            title = { Text("Delete Subject") },
+            text = {
+                Text("Are you sure you want to delete ${subjects[index].name}?")
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        subjects.removeAt(index)
+                        saveSubjects(context, subjects)
+                        subjectToDelete = null
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFFC62828)
+                    )
+                ) {
+                    Text("Delete")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { subjectToDelete = null }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
 }
 
 @Composable
-fun AddSubjectDialog(
+fun SubjectDialog(
+    title: String,
+    initial: Subject?,
     onDismiss: () -> Unit,
     onSave: (Subject) -> Unit
 ) {
-    var name by remember { mutableStateOf("") }
-    var attended by remember { mutableStateOf("") }
-    var total by remember { mutableStateOf("") }
+    var name by remember { mutableStateOf(initial?.name ?: "") }
+    var attended by remember { mutableStateOf(initial?.attended?.toString() ?: "") }
+    var total by remember { mutableStateOf(initial?.total?.toString() ?: "") }
     var error by remember { mutableStateOf("") }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Add Subject") },
+        title = { Text(title) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedTextField(
@@ -212,7 +270,9 @@ fun AddSubjectDialog(
 fun SubjectCard(
     subject: Subject,
     onPresent: () -> Unit,
-    onAbsent: () -> Unit
+    onAbsent: () -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit
 ) {
     val isSafe = subject.percentage >= 75f
     val statusColor = if (isSafe) Color(0xFF2E7D32) else Color(0xFFC62828)
@@ -284,6 +344,17 @@ fun SubjectCard(
                     modifier = Modifier.weight(1f)
                 ) {
                     Text("Absent", color = Color(0xFFC62828))
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End
+            ) {
+                TextButton(onClick = onEdit) {
+                    Text("Edit", fontSize = 13.sp)
+                }
+                TextButton(onClick = onDelete) {
+                    Text("Delete", color = Color(0xFFC62828), fontSize = 13.sp)
                 }
             }
         }
