@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.attendx.ui.theme.AttendXTheme
 
+
 data class Subject(
     val name: String,
     val attended: Int,
@@ -26,6 +27,20 @@ data class Subject(
 ) {
     val percentage: Float
         get() = if (total == 0) 0f else attended * 100f / total
+
+    // Kitni class miss kar sakte ho, 75% se neeche gire bina
+    val classesCanMiss: Int
+        get() {
+            if (percentage < 75f) return 0
+            return ((attended - 0.75f * total) / 0.75f).toInt()
+        }
+
+    // 75% tak pahunchne ke liye lagatar kitni class attend karni padegi
+    val classesNeeded: Int
+        get() {
+            if (percentage >= 75f) return 0
+            return kotlin.math.ceil((0.75f * total - attended) / 0.25f).toInt()
+        }
 }
 
 class MainActivity : ComponentActivity() {
@@ -235,6 +250,19 @@ fun SubjectCard(
             Text(
                 if (isSafe) "Safe, keep it up" else "Danger! Do not miss the next classes",
                 color = statusColor,
+                fontSize = 13.sp
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                when {
+                    !isSafe ->
+                        "Attend the next ${subject.classesNeeded} classes to reach 75%"
+                    subject.classesCanMiss > 0 ->
+                        "You can miss ${subject.classesCanMiss} more classes"
+                    else ->
+                        "Do not miss the next class"
+                },
+                color = Color.Gray,
                 fontSize = 13.sp
             )
             Spacer(modifier = Modifier.height(12.dp))
