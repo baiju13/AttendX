@@ -16,6 +16,8 @@ Instead of only showing a percentage, AttendX tells you exactly what to do next:
 - **Delete confirmation** so a subject is never removed by mistake
 - **Data saved on the device**, subjects are still there after closing the app
 - **Empty state message** when no subjects have been added yet
+- **Overall attendance card** showing total percentage across all subjects and how many subjects are below 75%
+- **Undo** after marking Present or Absent, in case of a wrong tap
 
 ## Tech Stack
 
@@ -50,8 +52,6 @@ For each subject the app stores the subject name, classes attended and total cla
 ## Future Plans
 
 - Move local storage from SharedPreferences to Room database
-- Overall attendance across all subjects
-- Undo for Present / Absent
 - Timetable with daily class reminders
 - Attendance history by date
 
