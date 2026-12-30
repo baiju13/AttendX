@@ -1,16 +1,20 @@
 package com.example.attendx
 
+import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.attendx.ui.theme.AttendXTheme
@@ -38,12 +42,25 @@ class MainActivity : ComponentActivity() {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AttendXApp() {
-    val subjects = listOf(
-        Subject("Data Structures", 18, 22),
-        Subject("Operating System", 14, 20),
-        Subject("DBMS", 20, 24),
-        Subject("Computer Networks", 11, 18)
-    )
+    val context = LocalContext.current
+    val subjects = remember {
+        mutableStateListOf<Subject>().apply {
+            val saved = loadSubjects(context)
+            if (saved == null) {
+                addAll(
+                    listOf(
+                        Subject("Data Structures", 18, 22),
+                        Subject("Operating System", 14, 20),
+                        Subject("DBMS", 20, 24),
+                        Subject("Computer Networks", 11, 18)
+                    )
+                )
+            } else {
+                addAll(saved)
+            }
+        }
+    }
+    var showAddDialog by remember { mutableStateOf(false) }
 
     Scaffold(
         topBar = {
@@ -52,7 +69,7 @@ fun AttendXApp() {
             )
         },
         floatingActionButton = {
-            FloatingActionButton(onClick = { /* TODO: Add Subject */ }) {
+            FloatingActionButton(onClick = { showAddDialog = true }) {
                 Text("+", fontSize = 24.sp)
             }
         }
@@ -78,15 +95,110 @@ fun AttendXApp() {
                 )
                 Spacer(modifier = Modifier.height(8.dp))
             }
-            items(subjects) { subject ->
-                SubjectCard(subject)
+            itemsIndexed(subjects) { index, subject ->
+                SubjectCard(
+                    subject = subject,
+                    onPresent = {
+                        subjects[index] = subject.copy(
+                            attended = subject.attended + 1,
+                            total = subject.total + 1
+                        )
+                        saveSubjects(context, subjects)
+                    },
+                    onAbsent = {
+                        subjects[index] = subject.copy(
+                            total = subject.total + 1
+                        )
+                        saveSubjects(context, subjects)
+                    }
+                )
             }
         }
+    }
+
+    if (showAddDialog) {
+        AddSubjectDialog(
+            onDismiss = { showAddDialog = false },
+            onSave = { subject ->
+                subjects.add(subject)
+                saveSubjects(context, subjects)
+                showAddDialog = false
+            }
+        )
     }
 }
 
 @Composable
-fun SubjectCard(subject: Subject) {
+fun AddSubjectDialog(
+    onDismiss: () -> Unit,
+    onSave: (Subject) -> Unit
+) {
+    var name by remember { mutableStateOf("") }
+    var attended by remember { mutableStateOf("") }
+    var total by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf("") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Add Subject") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("Subject Name") },
+                    singleLine = true
+                )
+                OutlinedTextField(
+                    value = attended,
+                    onValueChange = { attended = it.filter { ch -> ch.isDigit() } },
+                    label = { Text("Classes Attended") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true
+                )
+                OutlinedTextField(
+                    value = total,
+                    onValueChange = { total = it.filter { ch -> ch.isDigit() } },
+                    label = { Text("Total Classes") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true
+                )
+                if (error.isNotEmpty()) {
+                    Text(error, color = Color(0xFFC62828), fontSize = 13.sp)
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = {
+                val attendedCount = attended.toIntOrNull()
+                val totalCount = total.toIntOrNull()
+                when {
+                    name.isBlank() -> error = "Please enter the subject name"
+                    attendedCount == null || totalCount == null ->
+                        error = "Please enter valid numbers"
+                    totalCount == 0 -> error = "Total classes cannot be zero"
+                    attendedCount > totalCount ->
+                        error = "Attended classes cannot be more than total classes"
+                    else -> onSave(Subject(name.trim(), attendedCount, totalCount))
+                }
+            }) {
+                Text("Save")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        }
+    )
+}
+
+@Composable
+fun SubjectCard(
+    subject: Subject,
+    onPresent: () -> Unit,
+    onAbsent: () -> Unit
+) {
     val isSafe = subject.percentage >= 75f
     val statusColor = if (isSafe) Color(0xFF2E7D32) else Color(0xFFC62828)
 
@@ -125,6 +237,52 @@ fun SubjectCard(subject: Subject) {
                 color = statusColor,
                 fontSize = 13.sp
             )
+            Spacer(modifier = Modifier.height(12.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Button(
+                    onClick = onPresent,
+                    modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFF2E7D32)
+                    )
+                ) {
+                    Text("Present")
+                }
+                OutlinedButton(
+                    onClick = onAbsent,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("Absent", color = Color(0xFFC62828))
+                }
+            }
         }
+    }
+}
+
+fun saveSubjects(context: Context, subjects: List<Subject>) {
+    val data = subjects.joinToString(";") {
+        "${it.name}|${it.attended}|${it.total}"
+    }
+    context.getSharedPreferences("attendx", Context.MODE_PRIVATE)
+        .edit()
+        .putString("subjects", data)
+        .apply()
+}
+
+fun loadSubjects(context: Context): List<Subject>? {
+    val data = context.getSharedPreferences("attendx", Context.MODE_PRIVATE)
+        .getString("subjects", null) ?: return null
+    if (data.isEmpty()) return emptyList()
+    return data.split(";").mapNotNull { entry ->
+        val parts = entry.split("|")
+        if (parts.size != 3) null
+        else Subject(
+            name = parts[0],
+            attended = parts[1].toIntOrNull() ?: return@mapNotNull null,
+            total = parts[2].toIntOrNull() ?: return@mapNotNull null
+        )
     }
 }
